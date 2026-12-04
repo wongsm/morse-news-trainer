@@ -1,5 +1,5 @@
 // Wires the page together: settings, loading news, running a round, results and history.
-import { CHARSET_LABELS, MORSE, buildSchedule, timing } from './morse.js';
+import { CHARSETS, CHARSET_LABELS, MORSE, buildSchedule, timing } from './morse.js';
 import { pickWords } from './text.js';
 import { score } from './compare.js';
 import { MorsePlayer } from './audio.js';
@@ -74,6 +74,7 @@ form.addEventListener('input', (e) => {
   saveSettings();
   updateOutputs();
   showMode();
+  if (prev.charset !== s.charset) renderKeypad();
   // If a text is loaded but not started, re-pick it when the character set or length changes.
   if (state.round && !state.session && state.articles && (prev.charset !== s.charset || prev.words !== s.words)) {
     pickRound();
@@ -226,15 +227,55 @@ function startRound() {
         flash._t = setTimeout(() => { flash.textContent = ''; }, 1500);
       },
     });
-    const inp = $('#letter-input');
-    inp.value = '';
-    inp.disabled = false;
-    $('#btn-repeat').disabled = false;
-    inp.focus(); // must happen inside the tap/click so phones open their keyboard
+    setLetterInputsEnabled(true);
+    // On a computer, put the cursor in the box. On touch screens, leave the phone's
+    // keyboard closed so the on-screen keypad is visible (tap the box to use the keyboard).
+    if (!isTouch) $('#letter-input').focus();
   } else {
     state.session = new FreeSession(player, state.round.text, settings, $('#typed'), hooks);
   }
   state.session.start();
+}
+
+// ---------- on-screen keypad (letter mode) ----------
+const isTouch = window.matchMedia('(pointer: coarse)').matches;
+const KEY_ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM', ".,?'!/()&:", ';=+-_"$@'];
+
+function renderKeypad() {
+  const allowed = new Set(CHARSETS[state.settings.charset] || CHARSETS.letters);
+  const pad = $('#keypad');
+  pad.replaceChildren();
+  for (const row of KEY_ROWS) {
+    const keys = [...row].filter((c) => allowed.has(c));
+    if (!keys.length) continue;
+    const div = el('div', 'row');
+    for (const c of keys) {
+      const b = el('button', '', c);
+      b.type = 'button';
+      b.dataset.key = c;
+      b.disabled = !(state.session instanceof LetterSession);
+      div.append(b);
+    }
+    pad.append(div);
+  }
+}
+
+// pointerdown reacts instantly on touch screens; click covers keyboards and screen readers.
+let lastPointerKey = 0;
+function keypadPress(e) {
+  const b = e.target.closest('button[data-key]');
+  if (!b || b.disabled || !(state.session instanceof LetterSession)) return;
+  if (e.type === 'pointerdown') { e.preventDefault(); lastPointerKey = Date.now(); }
+  else if (Date.now() - lastPointerKey < 600) return; // already handled by pointerdown
+  state.session.key(b.dataset.key);
+}
+
+function setLetterInputsEnabled(on) {
+  const inp = $('#letter-input');
+  inp.value = '';
+  if (!on) inp.blur();
+  $('#btn-repeat').disabled = !on;
+  for (const b of document.querySelectorAll('#keypad button')) b.disabled = !on;
 }
 
 function renderLetterTyped(typed) {
@@ -255,11 +296,7 @@ function togglePause() {
 
 function resetControls() {
   setSettingsLocked(false);
-  const inp = $('#letter-input');
-  inp.disabled = true;
-  inp.value = '';
-  inp.blur();
-  $('#btn-repeat').disabled = true;
+  setLetterInputsEnabled(false);
   setLight(false);
   $('#btn-stop').disabled = true;
   $('#btn-check').disabled = true;
@@ -440,12 +477,15 @@ $('#letter-input').addEventListener('input', (e) => {
 });
 $('#btn-repeat').addEventListener('click', () => {
   if (state.session instanceof LetterSession) state.session.repeat();
-  $('#letter-input').focus();
+  if (!isTouch) $('#letter-input').focus();
 });
-$('#letter-typed').addEventListener('click', () => { if (!$('#letter-input').disabled) $('#letter-input').focus(); });
+$('#letter-typed').addEventListener('click', () => $('#letter-input').focus());
+$('#keypad').addEventListener('pointerdown', keypadPress);
+$('#keypad').addEventListener('click', keypadPress);
 
 // ---------- start ----------
 fillForm();
 showMode();
+renderKeypad();
 renderHistory();
 const feedListReady = loadFeedList();

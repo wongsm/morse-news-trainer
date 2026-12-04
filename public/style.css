@@ -80,6 +80,15 @@ textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; f
 }
 .letter-input::placeholder { text-transform: none; font-weight: 400; }
 .letter-input:disabled { border-color: var(--line); }
+.keypad { display: grid; gap: 6px; margin-top: 10px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.keypad .row { display: flex; gap: 6px; justify-content: center; }
+.keypad button {
+  flex: 1 1 0; max-width: 64px; min-width: 0; padding: 12px 0; font: 700 1.15rem ui-monospace, Menlo, Consolas, monospace;
+  -webkit-tap-highlight-color: transparent;
+}
+.keypad button:active:not(:disabled) { background: var(--accent); color: #fff; }
+.foot { max-width: 920px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: .8rem; }
+.foot a { color: var(--accent); }
 .letter-flash { min-height: 1.6em; font-weight: 700; color: var(--bad); }
 .hint { color: var(--muted); font-size: .9rem; margin: 6px 0; }
 kbd { font: .85em ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--bg); }

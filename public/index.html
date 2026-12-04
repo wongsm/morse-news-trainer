@@ -92,10 +92,11 @@
         <div class="letter-entry">
           <input id="letter-input" class="letter-input" type="text" inputmode="text" autocomplete="off" autocorrect="off"
             autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Type the character you hear"
-            placeholder="Type here" disabled>
+            placeholder="Or type here">
           <button type="button" id="btn-repeat" disabled>Hear again</button>
         </div>
-        <p class="hint">Type each character you hear. Spaces are added for you. <kbd>Enter</kbd> or <b>Hear again</b> replays the character.</p>
+        <div id="keypad" class="keypad" aria-label="On-screen keys"></div>
+        <p class="hint">Tap the keys above, or type in the box. Spaces are added for you. <kbd>Enter</kbd> or <b>Hear again</b> replays the character.</p>
         <div id="letter-flash" class="letter-flash" aria-live="assertive"></div>
       </div>
 
@@ -135,6 +136,7 @@
     </section>
   </main>
 
+  <footer class="foot">Version __VERSION__ · <a href="https://github.com/wongsm/morse-news-trainer">Source on GitHub</a></footer>
   <script type="module" src="app.js"></script>
 </body>
 </html>

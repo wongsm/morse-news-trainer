@@ -30,6 +30,13 @@ jobs:
       - run: npm test
       - name: Fetch news feeds
         run: node scripts/fetch-news.js
+      - name: Stamp version (makes browsers load the new files)
+        run: |
+          v="${GITHUB_SHA::7}"
+          sed -i "s/__VERSION__/$v/" public/index.html
+          sed -i -E "s#(src=\"app\.js|href=\"style\.css)\"#\1?v=$v\"#" public/index.html
+          sed -i -E "s#(from '\./[a-z]+\.js)'#\1?v=$v'#" public/*.js
+          grep -h -o "app.js?v=[a-z0-9]*\|from '[^']*'" public/index.html public/app.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
