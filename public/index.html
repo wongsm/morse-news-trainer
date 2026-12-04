@@ -89,7 +89,13 @@
 
       <div id="letter-area" class="mode-area" hidden>
         <div id="letter-typed" class="letter-typed" aria-live="polite"></div>
-        <p class="hint">Press the key for each letter you hear. <kbd>Enter</kbd> plays the letter again. Spaces are added for you.</p>
+        <div class="letter-entry">
+          <input id="letter-input" class="letter-input" type="text" inputmode="text" autocomplete="off" autocorrect="off"
+            autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Type the character you hear"
+            placeholder="Tap here, then type each character" disabled>
+          <button type="button" id="btn-repeat" disabled>Hear again</button>
+        </div>
+        <p class="hint">Type each character you hear. Spaces are added for you. <kbd>Enter</kbd> or <b>Hear again</b> replays the character.</p>
         <div id="letter-flash" class="letter-flash" aria-live="assertive"></div>
       </div>
 

@@ -226,6 +226,11 @@ function startRound() {
         flash._t = setTimeout(() => { flash.textContent = ''; }, 1500);
       },
     });
+    const inp = $('#letter-input');
+    inp.value = '';
+    inp.disabled = false;
+    $('#btn-repeat').disabled = false;
+    inp.focus(); // must happen inside the tap/click so phones open their keyboard
   } else {
     state.session = new FreeSession(player, state.round.text, settings, $('#typed'), hooks);
   }
@@ -250,6 +255,11 @@ function togglePause() {
 
 function resetControls() {
   setSettingsLocked(false);
+  const inp = $('#letter-input');
+  inp.disabled = true;
+  inp.value = '';
+  inp.blur();
+  $('#btn-repeat').disabled = true;
   setLight(false);
   $('#btn-stop').disabled = true;
   $('#btn-check').disabled = true;
@@ -406,9 +416,11 @@ document.addEventListener('keydown', (e) => {
 
   const letterRound = state.session instanceof LetterSession;
   if (letterRound) {
+    const inInput = e.target.id === 'letter-input';
     if (e.key === 'Enter') { e.preventDefault(); state.session.repeat(); return; }
     if (e.key === ' ') { e.preventDefault(); togglePause(); return; }
-    if (e.key.length === 1) { e.preventDefault(); state.session.key(e.key.toUpperCase()); return; }
+    // Typing into the box is handled by its "input" event (works for phone keyboards too).
+    if (!inInput && e.key.length === 1) { e.preventDefault(); state.session.key(e.key.toUpperCase()); }
     return;
   }
 
@@ -416,6 +428,21 @@ document.addEventListener('keydown', (e) => {
     if (state.session || state.round) { e.preventDefault(); togglePause(); }
   }
 });
+
+// Letter-by-letter typing box. Phone keyboards often don't report keys in "keydown",
+// so read whatever was entered, then clear the box.
+$('#letter-input').addEventListener('input', (e) => {
+  const inp = e.target;
+  const value = inp.value;
+  inp.value = '';
+  if (!(state.session instanceof LetterSession)) return;
+  for (const ch of value) if (ch.trim()) state.session.key(ch.toUpperCase());
+});
+$('#btn-repeat').addEventListener('click', () => {
+  if (state.session instanceof LetterSession) state.session.repeat();
+  $('#letter-input').focus();
+});
+$('#letter-typed').addEventListener('click', () => { if (!$('#letter-input').disabled) $('#letter-input').focus(); });
 
 // ---------- start ----------
 fillForm();

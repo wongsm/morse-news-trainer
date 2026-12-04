@@ -73,6 +73,12 @@ textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; f
 }
 .letter-typed .cursor { display: inline-block; width: .6em; border-bottom: 3px solid var(--accent); animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+.letter-entry { display: flex; gap: 8px; margin-top: 8px; }
+.letter-input {
+  flex: 1; min-width: 0; font: 600 1.25rem ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase;
+  padding: 10px 12px; color: inherit; background: var(--bg); border: 2px solid var(--accent); border-radius: 8px;
+}
+.letter-input:disabled { border-color: var(--line); }
 .letter-flash { min-height: 1.6em; font-weight: 700; color: var(--bad); }
 .hint { color: var(--muted); font-size: .9rem; margin: 6px 0; }
 kbd { font: .85em ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--bg); }
