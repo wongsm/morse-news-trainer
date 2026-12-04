@@ -18,10 +18,13 @@ Practise copying Morse code. The app takes text from current news headlines, pla
 npm run dev     # http://localhost:3000
 npm test
 ```
+To try the static news files locally, run `node scripts/fetch-news.js` first.
 No dependencies are needed (Node 18 or later).
 
-## Deploy (Vercel)
-Import the repository into Vercel. Leave the framework preset as "Other" with no build command. Vercel serves the `public/` folder and runs `api/news.js` as a serverless function.
+## Hosting (GitHub Pages)
+The workflow in `.github/workflows/pages.yml` runs the tests, fetches the news feeds with `scripts/fetch-news.js` into `public/news/*.json`, and publishes `public/` to GitHub Pages. It runs on every push to `main` and every hour to refresh the news. To run it now, use **Actions → Build and deploy to GitHub Pages → Run workflow**.
+
+It can also be deployed on Vercel: import the repository with framework preset "Other" and no build command. There the app uses the `api/news.js` function instead.
 
 ## Structure
 ```
@@ -29,5 +32,7 @@ public/   index.html, style.css, app.js (UI), morse.js (codes + timing),
           audio.js (Web Audio player), practice.js (typing modes),
           compare.js (scoring), text.js (clean-up + word picking), fallback.js
 api/      news.js – fetches and cleans RSS feeds (cached for 10 min)
+scripts/  fetch-news.js – writes the feeds to public/news/ for GitHub Pages
+.github/  workflow that tests, fetches news and deploys to GitHub Pages
 test/     unit tests (node --test)
 ```

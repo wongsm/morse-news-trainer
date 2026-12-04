@@ -96,23 +96,43 @@ function speedLabel(s = state.settings) {
 }
 
 // ---------- news ----------
+// News comes from static files in news/ (GitHub Pages, refreshed hourly by a GitHub Action).
+// If those aren't there, the /api/news function is tried (Vercel or `npm run dev`).
+async function getJson(url) {
+  const res = await fetch(url, { cache: 'no-cache' });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+
+let feedSource = null; // 'static' or 'api'
+let feedIds = [];
+
 async function loadFeedList() {
+  let feeds = [];
   try {
-    const res = await fetch('/api/news?list=1');
-    if (!res.ok) return;
-    const { feeds } = await res.json();
-    const sel = $('#feed-select');
-    for (const f of feeds) sel.append(new Option(f.name, f.id));
-    sel.value = state.settings.feed;
-    if (sel.value !== state.settings.feed) sel.value = 'random';
-  } catch { /* offline: only "Random" is listed, and fallback text is used */ }
+    ({ feeds } = await getJson('news/index.json'));
+    feedSource = 'static';
+  } catch {
+    try { ({ feeds } = await getJson('api/news?list=1')); feedSource = 'api'; } catch { /* offline */ }
+  }
+  feedIds = feeds.map((f) => f.id);
+  const sel = $('#feed-select');
+  for (const f of feeds) sel.append(new Option(f.name, f.id));
+  sel.value = state.settings.feed;
+  if (sel.value !== state.settings.feed) sel.value = 'random';
 }
 
 async function loadArticles() {
   try {
-    const res = await fetch(`/api/news?feed=${encodeURIComponent(state.settings.feed)}`);
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    await feedListReady;
+    if (!feedSource) throw new Error('no news source available');
+    let id = state.settings.feed;
+    if (feedSource === 'static') {
+      if (!feedIds.includes(id)) id = feedIds[Math.floor(Math.random() * feedIds.length)];
+      if (!id) throw new Error('no feeds were fetched');
+    }
+    const body = await getJson(feedSource === 'static' ? `news/${id}.json` : `api/news?feed=${encodeURIComponent(id)}`);
     state.articles = body.items.map((i) => ({ title: i.title, text: i.text, link: i.link, source: i.source || body.name }));
     state.feedNote = '';
   } catch (err) {
@@ -401,4 +421,4 @@ document.addEventListener('keydown', (e) => {
 fillForm();
 showMode();
 renderHistory();
-loadFeedList();
+const feedListReady = loadFeedList();
