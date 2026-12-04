@@ -11,7 +11,7 @@ const SETTINGS_KEY = 'mnt-settings';
 const HISTORY_KEY = 'mnt-history';
 
 const DEFAULTS = {
-  charset: 'letters', words: 20, mode: 'free', charWpm: 20, overallWpm: 12,
+  charset: 'letters', words: 20, mode: 'free', charWpm: 15, overallWpm: 15,
   freq: 600, volume: 70, feed: 'random', grace: 5, light: true, flashAnswer: false,
 };
 
