@@ -1,0 +1,12 @@
+{
+  "name": "morse-news-trainer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Practise copying Morse code generated from news headlines.",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "dev": "node dev-server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

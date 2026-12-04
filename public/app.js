@@ -1,0 +1,404 @@
+// Wires the page together: settings, loading news, running a round, results and history.
+import { CHARSET_LABELS, MORSE, buildSchedule, timing } from './morse.js';
+import { pickWords } from './text.js';
+import { score } from './compare.js';
+import { MorsePlayer } from './audio.js';
+import { FreeSession, LetterSession } from './practice.js';
+import { FALLBACK_ARTICLES } from './fallback.js';
+
+const $ = (sel) => document.querySelector(sel);
+const SETTINGS_KEY = 'mnt-settings';
+const HISTORY_KEY = 'mnt-history';
+
+const DEFAULTS = {
+  charset: 'letters', words: 20, mode: 'free', charWpm: 20, overallWpm: 12,
+  freq: 600, volume: 70, feed: 'random', grace: 5, light: true, flashAnswer: false,
+};
+
+const form = $('#settings');
+const player = new MorsePlayer();
+const state = {
+  settings: loadSettings(),
+  articles: null, // articles from the last feed load
+  feedNote: '',
+  round: null, // { text, sources, charset }
+  session: null,
+};
+
+// ---------- settings ----------
+function loadSettings() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; }
+  catch { return { ...DEFAULTS }; }
+}
+function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); }
+
+function fillForm() {
+  const s = state.settings;
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'radio') el.checked = el.value === s[el.name];
+    else if (el.type === 'checkbox') el.checked = !!s[el.name];
+    else el.value = s[el.name];
+  }
+  updateOutputs();
+}
+
+function readForm() {
+  const s = { ...state.settings };
+  for (const el of form.elements) {
+    if (!el.name) continue;
+    if (el.type === 'radio') { if (el.checked) s[el.name] = el.value; }
+    else if (el.type === 'checkbox') s[el.name] = el.checked;
+    else if (el.type === 'range') s[el.name] = Number(el.value);
+    else s[el.name] = el.value;
+  }
+  return s;
+}
+
+function updateOutputs() {
+  for (const out of form.querySelectorAll('output[data-for]')) out.textContent = form.elements[out.dataset.for].value;
+  const mode = state.settings.mode;
+  for (const el of form.querySelectorAll('[data-mode]')) el.hidden = el.dataset.mode !== mode;
+  $('#light').classList.toggle('off-setting', !state.settings.light);
+}
+
+form.addEventListener('input', (e) => {
+  const prev = state.settings;
+  const s = readForm();
+  // Overall speed can't be faster than character speed.
+  if (e.target.name === 'charWpm' && s.overallWpm > s.charWpm) s.overallWpm = s.charWpm;
+  if (e.target.name === 'overallWpm' && s.overallWpm > s.charWpm) s.charWpm = s.overallWpm;
+  form.elements.charWpm.value = s.charWpm;
+  form.elements.overallWpm.value = s.overallWpm;
+  state.settings = s;
+  saveSettings();
+  updateOutputs();
+  showMode();
+  // If a text is loaded but not started, re-pick it when the character set or length changes.
+  if (state.round && !state.session && state.articles && (prev.charset !== s.charset || prev.words !== s.words)) {
+    pickRound();
+  } else if (state.round && !state.session) {
+    showReady();
+  }
+});
+
+function setSettingsLocked(locked) {
+  for (const el of form.elements) el.disabled = locked;
+}
+
+function playerOpts() {
+  const s = state.settings;
+  return { charWpm: s.charWpm, overallWpm: s.overallWpm, freq: s.freq, volume: s.volume / 100, grace: s.grace };
+}
+
+function speedLabel(s = state.settings) {
+  return s.overallWpm < s.charWpm ? `${s.charWpm}/${s.overallWpm} WPM` : `${s.charWpm} WPM`;
+}
+
+// ---------- news ----------
+async function loadFeedList() {
+  try {
+    const res = await fetch('/api/news?list=1');
+    if (!res.ok) return;
+    const { feeds } = await res.json();
+    const sel = $('#feed-select');
+    for (const f of feeds) sel.append(new Option(f.name, f.id));
+    sel.value = state.settings.feed;
+    if (sel.value !== state.settings.feed) sel.value = 'random';
+  } catch { /* offline: only "Random" is listed, and fallback text is used */ }
+}
+
+async function loadArticles() {
+  try {
+    const res = await fetch(`/api/news?feed=${encodeURIComponent(state.settings.feed)}`);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+    state.articles = body.items.map((i) => ({ title: i.title, text: i.text, link: i.link, source: i.source || body.name }));
+    state.feedNote = '';
+  } catch (err) {
+    state.articles = FALLBACK_ARTICLES;
+    state.feedNote = `Couldn't reach the news feed (${err.message}). Using a built-in practice passage.`;
+  }
+}
+
+// ---------- round ----------
+function setStatus(text) { $('#status').textContent = text; }
+function setProgress(f) { $('#progress-bar').style.width = `${Math.round(Math.min(1, f) * 100)}%`; }
+function setLight(on) { $('#light').classList.toggle('on', on && state.settings.light); }
+
+function showMode() {
+  const letter = state.settings.mode === 'letter';
+  $('#free-area').hidden = letter;
+  $('#letter-area').hidden = !letter;
+}
+
+function pickRound() {
+  const s = state.settings;
+  const { text, sources } = pickWords(state.articles, s.words, s.charset);
+  if (!text) {
+    state.round = null;
+    setStatus('That article had no usable text for this character set. Press New text to try another.');
+    $('#btn-play').disabled = true;
+    return;
+  }
+  state.round = { text, sources, charset: s.charset };
+  showReady();
+}
+
+function fmtDuration(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return m ? `${m} min ${s} s` : `${s} s`;
+}
+
+function showReady() {
+  const { text } = state.round;
+  const s = state.settings;
+  const words = text.split(' ').length;
+  const dur = buildSchedule(text, timing(s.charWpm, s.overallWpm)).duration;
+  const timeNote = s.mode === 'free' ? `, about ${fmtDuration(dur)} at ${speedLabel()}` : ` at ${speedLabel()}`;
+  setStatus(`${state.feedNote ? state.feedNote + ' ' : ''}Ready: ${words} words, ${text.replace(/ /g, '').length} characters${timeNote}. The text stays hidden until you finish.`);
+  $('#btn-play').disabled = false;
+  $('#btn-play').textContent = 'Start';
+  setProgress(0);
+}
+
+async function newText() {
+  stopRound();
+  $('#results').hidden = true;
+  $('#btn-new').disabled = true;
+  $('#btn-play').disabled = true;
+  setStatus('Loading news…');
+  await loadArticles();
+  $('#btn-new').disabled = false;
+  pickRound();
+}
+
+function startRound() {
+  if (!state.round || state.session) return;
+  player.unlock(); // inside the click/key handler, as browsers require
+  $('#results').hidden = true;
+  setSettingsLocked(true);
+  $('#settings-card').open = false;
+  $('#btn-play').textContent = 'Pause';
+  $('#btn-stop').disabled = false;
+  $('#btn-check').disabled = false;
+  $('#btn-new').disabled = true;
+  setProgress(0);
+
+  const settings = { ...playerOpts(), mode: state.settings.mode };
+  const hooks = {
+    onProgress: setProgress,
+    onTone: setLight,
+    onStatus: setStatus,
+    onDone: (typed) => endRound(typed),
+  };
+  if (state.settings.mode === 'letter') {
+    const flash = $('#letter-flash');
+    flash.textContent = '';
+    state.session = new LetterSession(player, state.round.text, settings, {
+      ...hooks,
+      onTyped: renderLetterTyped,
+      onWrong: (exp, got) => {
+        if (!state.settings.flashAnswer) return;
+        flash.textContent = `${got} ✗ — that was ${exp}  (${MORSE[exp] || ''})`;
+        clearTimeout(flash._t);
+        flash._t = setTimeout(() => { flash.textContent = ''; }, 1500);
+      },
+    });
+  } else {
+    state.session = new FreeSession(player, state.round.text, settings, $('#typed'), hooks);
+  }
+  state.session.start();
+}
+
+function renderLetterTyped(typed) {
+  const box = $('#letter-typed');
+  box.textContent = typed;
+  const cur = document.createElement('span');
+  cur.className = 'cursor';
+  cur.innerHTML = '&nbsp;';
+  box.append(cur);
+}
+
+function togglePause() {
+  const sess = state.session;
+  if (!sess) return startRound();
+  sess.togglePause();
+  $('#btn-play').textContent = sess.paused ? 'Resume' : 'Pause';
+}
+
+function resetControls() {
+  setSettingsLocked(false);
+  setLight(false);
+  $('#btn-stop').disabled = true;
+  $('#btn-check').disabled = true;
+  $('#btn-new').disabled = false;
+  $('#btn-play').textContent = 'Start';
+  $('#btn-play').disabled = !state.round;
+}
+
+function stopRound() {
+  if (!state.session) return;
+  state.session.cancel();
+  state.session = null;
+  resetControls();
+  if (state.round) setStatus('Stopped. Press Start to begin this text again, or New text for another.');
+  setProgress(0);
+}
+
+function endRound(typed) {
+  state.session = null;
+  resetControls();
+  setStatus('Done! See your results below.');
+  showResults(typed);
+}
+
+// ---------- results ----------
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function showResults(typed) {
+  const { text, sources, charset } = state.round;
+  const r = score(text, typed);
+  const s = state.settings;
+
+  $('#score-char').textContent = `${Math.round(r.charAcc * 100)}%`;
+  $('#score-word').textContent = `${Math.round(r.wordAcc * 100)}%`;
+  $('#score-speed').textContent = speedLabel();
+  $('#score-char').nextElementSibling.textContent = `characters right (${r.correct}/${r.total})`;
+  $('#score-word').nextElementSibling.textContent = `words right (${r.wordsRight}/${r.wordTotal})`;
+
+  const box = $('#compare');
+  box.replaceChildren();
+  const show = (c) => (c === ' ' ? '␣' : c);
+  for (const op of r.ops) {
+    if (op.type === 'match') {
+      box.append(op.exp === ' ' ? el('span', 'sp', ' ') : el('span', 'ok', op.exp));
+    } else if (op.type === 'sub') {
+      const span = el('span', 'bad', show(op.got));
+      span.append(el('sup', '', show(op.exp)));
+      span.title = `You typed ${show(op.got)}, it was ${show(op.exp)}`;
+      box.append(span);
+    } else if (op.type === 'miss') {
+      const span = el('span', op.exp === ' ' ? 'sp miss' : 'miss', show(op.exp));
+      span.title = 'Missed';
+      box.append(span);
+    } else {
+      const span = el('span', op.got === ' ' ? 'sp extra' : 'extra', show(op.got));
+      span.title = 'Extra';
+      box.append(span);
+    }
+  }
+
+  const trouble = $('#trouble');
+  trouble.replaceChildren();
+  if (r.trouble.length) {
+    trouble.append(el('h3', '', 'Characters to practise'));
+    const ul = el('ul');
+    for (const t of r.trouble.slice(0, 8)) {
+      const parts = [];
+      if (t.missed) parts.push(`missed ${t.missed}×`);
+      for (const w of t.wrong) parts.push(`typed as ${w.got === ' ' ? 'space' : w.got} ${w.count}×`);
+      const li = el('li');
+      li.append(el('b', '', t.ch), ` (${MORSE[t.ch] || ''}): ${parts.join(', ')}`);
+      ul.append(li);
+    }
+    trouble.append(ul);
+  } else if (r.total) {
+    trouble.append(el('p', '', 'Perfect copy — try a faster speed!'));
+  }
+
+  const credit = $('#credit');
+  credit.replaceChildren('Text from: ');
+  sources.forEach((src, i) => {
+    if (i) credit.append('; ');
+    credit.append(`${src.source} — `);
+    if (src.link) {
+      const a = el('a', '', src.title);
+      a.href = src.link;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      credit.append(a);
+    } else credit.append(src.title);
+  });
+
+  $('#results').hidden = false;
+  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  addHistory({
+    at: Date.now(), mode: s.mode, charset, words: r.wordTotal,
+    charWpm: s.charWpm, overallWpm: s.overallWpm, charAcc: r.charAcc, wordAcc: r.wordAcc,
+  });
+}
+
+// ---------- history ----------
+function getHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch { return []; }
+}
+function addHistory(entry) {
+  const h = [entry, ...getHistory()].slice(0, 50);
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+  renderHistory();
+}
+function renderHistory() {
+  const h = getHistory();
+  const tbody = $('#history tbody');
+  tbody.replaceChildren();
+  for (const e of h) {
+    const tr = el('tr');
+    const cells = [
+      new Date(e.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
+      e.mode === 'letter' ? 'Letter' : 'Free',
+      CHARSET_LABELS[e.charset] || e.charset,
+      e.words,
+      speedLabel(e),
+      `${Math.round(e.charAcc * 100)}%`,
+      `${Math.round(e.wordAcc * 100)}%`,
+    ];
+    for (const c of cells) tr.append(el('td', '', String(c)));
+    tbody.append(tr);
+  }
+  $('#history').hidden = !h.length;
+  $('#history-empty').hidden = !!h.length;
+  $('#btn-clear-history').hidden = !h.length;
+}
+
+// ---------- events ----------
+$('#btn-new').addEventListener('click', newText);
+$('#btn-next').addEventListener('click', newText);
+$('#btn-play').addEventListener('click', togglePause);
+$('#btn-stop').addEventListener('click', stopRound);
+$('#btn-check').addEventListener('click', () => state.session?.finish());
+$('#btn-again').addEventListener('click', () => { $('#results').hidden = true; showReady(); startRound(); });
+$('#btn-clear-history').addEventListener('click', () => {
+  if (confirm('Clear all saved results?')) { localStorage.removeItem(HISTORY_KEY); renderHistory(); }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const inTextarea = e.target.id === 'typed';
+  if (e.key === 'Escape') { e.preventDefault(); stopRound(); return; }
+
+  const letterRound = state.session instanceof LetterSession;
+  if (letterRound) {
+    if (e.key === 'Enter') { e.preventDefault(); state.session.repeat(); return; }
+    if (e.key === ' ') { e.preventDefault(); togglePause(); return; }
+    if (e.key.length === 1) { e.preventDefault(); state.session.key(e.key.toUpperCase()); return; }
+    return;
+  }
+
+  if (e.key === ' ' && !inTextarea && !['BUTTON', 'SELECT', 'INPUT', 'SUMMARY'].includes(e.target.tagName)) {
+    if (state.session || state.round) { e.preventDefault(); togglePause(); }
+  }
+});
+
+// ---------- start ----------
+fillForm();
+showMode();
+renderHistory();
+loadFeedList();

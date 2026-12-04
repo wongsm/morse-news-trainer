@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morse News Trainer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Morse News Trainer</h1>
+    <p class="sub">Copy Morse code made from today's news headlines.</p>
+  </header>
+
+  <main>
+    <details class="card" id="settings-card" open>
+      <summary><h2>Settings</h2></summary>
+      <form id="settings" class="settings" autocomplete="off">
+        <fieldset class="span-2">
+          <legend>Characters</legend>
+          <label><input type="radio" name="charset" value="letters"> Letters only</label>
+          <label><input type="radio" name="charset" value="alnum"> Letters + numbers</label>
+          <label><input type="radio" name="charset" value="all"> Letters + numbers + punctuation</label>
+        </fieldset>
+
+        <label class="field">Number of words <output data-for="words"></output>
+          <input type="range" name="words" min="5" max="100" step="1">
+        </label>
+
+        <label class="field">Typing mode
+          <select name="mode">
+            <option value="free">Free typing (copy as it plays)</option>
+            <option value="letter">Letter by letter (waits for you)</option>
+          </select>
+        </label>
+
+        <label class="field">Character speed <output data-for="charWpm"></output> WPM
+          <input type="range" name="charWpm" min="5" max="40" step="1">
+        </label>
+
+        <label class="field">Overall speed <output data-for="overallWpm"></output> WPM
+          <input type="range" name="overallWpm" min="5" max="40" step="1">
+          <small>Lower than character speed = longer gaps between letters and words (Farnsworth).</small>
+        </label>
+
+        <label class="field">Pitch <output data-for="freq"></output> Hz
+          <input type="range" name="freq" min="400" max="1000" step="10">
+        </label>
+
+        <label class="field">Volume <output data-for="volume"></output>%
+          <input type="range" name="volume" min="0" max="100" step="1">
+        </label>
+
+        <label class="field">News feed
+          <select name="feed" id="feed-select">
+            <option value="random">Random feed</option>
+          </select>
+        </label>
+
+        <label class="field" data-mode="free">Extra typing time after the audio ends <output data-for="grace"></output> s
+          <input type="range" name="grace" min="0" max="15" step="1">
+        </label>
+
+        <div class="checks span-2">
+          <label><input type="checkbox" name="light"> Flash a light with the tones</label>
+          <label data-mode="letter"><input type="checkbox" name="flashAnswer"> Letter mode: show the right answer when I get one wrong</label>
+        </div>
+      </form>
+    </details>
+
+    <section class="card" id="practice">
+      <h2>Practice</h2>
+      <p id="status" class="status" role="status">Press <b>New text</b> to load a news article.</p>
+
+      <div class="controls">
+        <button type="button" id="btn-new" class="primary">New text</button>
+        <button type="button" id="btn-play" disabled>Start</button>
+        <button type="button" id="btn-stop" disabled>Stop</button>
+        <button type="button" id="btn-check" disabled>Check now</button>
+        <span id="light" class="light" aria-hidden="true"></span>
+      </div>
+
+      <div class="progress" aria-hidden="true"><div id="progress-bar"></div></div>
+
+      <div id="free-area" class="mode-area">
+        <label for="typed">Type what you hear</label>
+        <textarea id="typed" rows="5" spellcheck="false" autocapitalize="characters" placeholder="Start playback, then type here…" disabled></textarea>
+      </div>
+
+      <div id="letter-area" class="mode-area" hidden>
+        <div id="letter-typed" class="letter-typed" aria-live="polite"></div>
+        <p class="hint">Press the key for each letter you hear. <kbd>Enter</kbd> plays the letter again. Spaces are added for you.</p>
+        <div id="letter-flash" class="letter-flash" aria-live="assertive"></div>
+      </div>
+
+      <p class="hint keys"><kbd>Space</kbd> start / pause (when not typing) · <kbd>Esc</kbd> stop</p>
+    </section>
+
+    <section class="card" id="results" hidden>
+      <h2>Results</h2>
+      <div class="scores">
+        <div><span id="score-char" class="big"></span><span>characters right</span></div>
+        <div><span id="score-word" class="big"></span><span>words right</span></div>
+        <div><span id="score-speed" class="big"></span><span>speed</span></div>
+      </div>
+      <div class="legend">
+        <span class="ok">correct</span>
+        <span class="bad">wrong<sup>right</sup></span>
+        <span class="miss">missed</span>
+        <span class="extra">extra</span>
+      </div>
+      <div id="compare" class="compare"></div>
+      <div id="trouble"></div>
+      <p id="credit" class="credit"></p>
+      <div class="controls">
+        <button type="button" id="btn-again">Same text again</button>
+        <button type="button" id="btn-next" class="primary">New article</button>
+      </div>
+    </section>
+
+    <section class="card" id="history-card">
+      <h2>History</h2>
+      <table id="history">
+        <thead><tr><th>When</th><th>Mode</th><th>Characters</th><th>Words</th><th>Speed</th><th>Char %</th><th>Word %</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="history-empty" class="hint">No rounds yet.</p>
+      <button type="button" id="btn-clear-history" class="link">Clear history</button>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
