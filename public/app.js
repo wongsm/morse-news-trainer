@@ -63,13 +63,18 @@ function updateOutputs() {
 }
 
 form.addEventListener('input', (e) => {
-  const prev = state.settings;
   const s = readForm();
   // Overall speed can't be faster than character speed.
   if (e.target.name === 'charWpm' && s.overallWpm > s.charWpm) s.overallWpm = s.charWpm;
   if (e.target.name === 'overallWpm' && s.overallWpm > s.charWpm) s.charWpm = s.overallWpm;
   form.elements.charWpm.value = s.charWpm;
   form.elements.overallWpm.value = s.overallWpm;
+  applySettings(s);
+});
+
+/** Store new settings and update everything that depends on them. */
+function applySettings(s) {
+  const prev = state.settings;
   state.settings = s;
   saveSettings();
   updateOutputs();
@@ -81,6 +86,16 @@ form.addEventListener('input', (e) => {
   } else if (state.round && !state.session) {
     showReady();
   }
+}
+
+$('#btn-defaults').addEventListener('click', () => {
+  if (state.session) return; // settings are locked during a round
+  applySettings({ ...DEFAULTS });
+  fillForm();
+  const note = $('#defaults-note');
+  note.textContent = 'All settings are back to their defaults.';
+  clearTimeout(note._t);
+  note._t = setTimeout(() => { note.textContent = ''; }, 3000);
 });
 
 function setSettingsLocked(locked) {
