@@ -12,7 +12,7 @@ const HISTORY_KEY = 'mnt-history';
 
 const DEFAULTS = {
   charset: 'letters', words: 10, mode: 'letter', charWpm: 15, overallWpm: 5,
-  freq: 600, volume: 70, feed: 'random', grace: 5, light: true, flashAnswer: false,
+  freq: 600, volume: 70, feed: 'random', grace: 5, light: true, flashAnswer: true,
 };
 
 const form = $('#settings');
@@ -238,8 +238,6 @@ function startRound() {
       onWrong: (exp, got) => {
         if (!state.settings.flashAnswer) return;
         flash.textContent = `${got} ✗ — that was ${exp}  (${MORSE[exp] || ''})`;
-        clearTimeout(flash._t);
-        flash._t = setTimeout(() => { flash.textContent = ''; }, 1500);
       },
     });
     setLetterInputsEnabled(true);
