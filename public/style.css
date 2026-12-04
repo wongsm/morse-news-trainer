@@ -78,6 +78,7 @@ textarea { width: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; f
   flex: 1; min-width: 0; font: 600 1.25rem ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase;
   padding: 10px 12px; color: inherit; background: var(--bg); border: 2px solid var(--accent); border-radius: 8px;
 }
+.letter-input::placeholder { text-transform: none; font-weight: 400; }
 .letter-input:disabled { border-color: var(--line); }
 .letter-flash { min-height: 1.6em; font-weight: 700; color: var(--bad); }
 .hint { color: var(--muted); font-size: .9rem; margin: 6px 0; }
