@@ -2,7 +2,7 @@
 import { CHARSETS, CHARSET_LABELS, MORSE, buildSchedule, timing } from './morse.js';
 import { pickWords, pickItems } from './text.js';
 import { score } from './compare.js';
-import { MorsePlayer } from './audio.js';
+import { MorsePlayer, ANSWER_SOUNDS } from './audio.js';
 import { FreeSession, LetterSession } from './practice.js';
 import { FALLBACK_ARTICLES } from './fallback.js';
 import { IDIOMS, PROVERBS, QUOTES, SAYINGS, SENTENCES } from './builtin.js';
@@ -14,7 +14,7 @@ const HISTORY_KEY = 'mnt-history';
 
 const DEFAULTS = {
   charset: 'letters', words: 10, mode: 'letter', charWpm: 15, overallWpm: 5,
-  freq: 600, volume: 70, textSource: 'proverbs', feed: 'random', grace: 5, light: true, flashAnswer: true, feedbackTones: true,
+  freq: 600, volume: 70, textSource: 'proverbs', feed: 'random', grace: 5, light: true, flashAnswer: true, feedbackTones: true, rightSound: 'a', wrongSound: 'a',
 };
 
 // Where the practice text comes from. Downloaded lists live in texts/<id>.json
@@ -40,6 +40,12 @@ const state = {
 };
 
 // ---------- settings ----------
+// Fill the answer-sound menus from the sound list.
+for (const [kind, name] of [['right', 'rightSound'], ['wrong', 'wrongSound']]) {
+  const sel = form.elements[name];
+  for (const [id, snd] of Object.entries(ANSWER_SOUNDS[kind])) sel.append(new Option(snd.label, id));
+}
+
 function loadSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; }
   catch { return { ...DEFAULTS }; }
@@ -107,6 +113,10 @@ function applySettings(s) {
     showReady();
   }
 }
+
+// Sound test buttons: hear the chosen right / wrong sound.
+$('#btn-test-right').addEventListener('click', () => player.feedback(true, state.settings.volume / 100, state.settings.rightSound));
+$('#btn-test-wrong').addEventListener('click', () => player.feedback(false, state.settings.volume / 100, state.settings.wrongSound));
 
 $('#btn-defaults').addEventListener('click', () => {
   if (state.session) return; // settings are locked during a round
@@ -278,7 +288,7 @@ function startRound() {
   $('#btn-new').disabled = true;
   setProgress(0);
 
-  const settings = { ...playerOpts(), mode: state.settings.mode, feedbackTones: state.settings.feedbackTones };
+  const settings = { ...playerOpts(), mode: state.settings.mode, feedbackTones: state.settings.feedbackTones, rightSound: state.settings.rightSound, wrongSound: state.settings.wrongSound };
   const hooks = {
     onProgress: setProgress,
     onTone: setLight,

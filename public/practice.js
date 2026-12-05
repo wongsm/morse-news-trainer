@@ -105,7 +105,9 @@ export class LetterSession {
     const right = ch === expected;
     if (!right) this.hooks.onWrong(expected, ch);
     // Soft right/wrong sound; the next character waits until it has finished.
-    const soundLen = this.settings.feedbackTones ? this.player.feedback(right, this.settings.volume) : 0;
+    const soundLen = this.settings.feedbackTones
+      ? this.player.feedback(right, this.settings.volume, right ? this.settings.rightSound : this.settings.wrongSound)
+      : 0;
     this.typed += ch;
     this.pos++;
     const wordEnds = this.text[this.pos] === ' ';

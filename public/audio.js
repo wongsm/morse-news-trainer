@@ -2,6 +2,24 @@
 // Tones are scheduled on the audio clock, so timing stays exact even at high WPM.
 import { buildSchedule, timing } from './morse.js';
 
+// Soft right/wrong sounds for letter mode. Each note: frequency (Hz), start and length (s),
+// optional pitch sweep (to), wave type, relative loudness (gain) and attack time.
+export const ANSWER_SOUNDS = {
+  right: {
+    a: { label: 'A. Two-note rise', notes: [{ freq: 784, start: 0, len: 0.12 }, { freq: 1047, start: 0.09, len: 0.2 }] },
+    b: { label: 'B. Soft chime', notes: [{ freq: 1319, start: 0, len: 0.45, attack: 0.005 }, { freq: 2637, start: 0, len: 0.25, attack: 0.005, gain: 0.25 }] },
+    c: { label: 'C. Three-note chord', notes: [{ freq: 523, start: 0, len: 0.13 }, { freq: 659, start: 0.09, len: 0.14 }, { freq: 784, start: 0.18, len: 0.26 }] },
+    d: { label: 'D. Wooden tok', notes: [{ freq: 620, start: 0, len: 0.09, attack: 0.003 }, { freq: 1550, start: 0, len: 0.04, attack: 0.002, gain: 0.3 }] },
+    e: { label: 'E. Gentle pop', notes: [{ freq: 420, to: 950, sweep: 0.05, start: 0, len: 0.09, attack: 0.005 }] },
+  },
+  wrong: {
+    a: { label: 'A. Two-note fall', notes: [{ freq: 294, start: 0, len: 0.18 }, { freq: 247, start: 0.14, len: 0.26 }] },
+    b: { label: 'B. Low hum', notes: [{ freq: 220, start: 0, len: 0.3, attack: 0.05 }] },
+    c: { label: 'C. Soft "uh-oh"', notes: [{ freq: 392, start: 0, len: 0.14 }, { freq: 330, start: 0.17, len: 0.3 }] },
+    d: { label: 'D. Muted thud', notes: [{ freq: 160, to: 90, start: 0, len: 0.14, attack: 0.004, gain: 1.4 }] },
+  },
+};
+
 const RAMP = 0.005; // 5 ms fade in/out to avoid clicks
 const LEAD_IN = 0.1; // small delay before the first tone
 
@@ -100,32 +118,32 @@ export class MorsePlayer {
 
   /**
    * Short, soft feedback sound for letter mode, separate from the Morse tones.
-   * Right: two quick rising notes. Wrong: two low, gently falling notes.
-   * Returns how long it lasts, in seconds.
+   * style: a key of ANSWER_SOUNDS.right / .wrong. Returns how long it lasts, in seconds.
    */
-  feedback(correct, volume = 0.7) {
+  feedback(correct, volume = 0.7, style = 'a') {
+    const set = correct ? ANSWER_SOUNDS.right : ANSWER_SOUNDS.wrong;
+    const sound = set[style] || set.a;
     const ctx = this.unlock();
     const level = Math.pow(Math.min(1, Math.max(0, volume)), 2) * 0.22;
     if (level < 0.001) return 0; // volume turned right down: no sound
-    const notes = correct
-      ? [[784, 0, 0.12], [1047, 0.09, 0.2]] // G5 then C6
-      : [[294, 0, 0.18], [247, 0.14, 0.26]]; // D4 then B3
     const t0 = ctx.currentTime + 0.01;
-    for (const [freq, start, len] of notes) {
+    for (const n of sound.notes) {
       const osc = ctx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
+      osc.type = n.type || 'sine';
+      const a = t0 + n.start;
+      osc.frequency.setValueAtTime(n.freq, a);
+      if (n.to) osc.frequency.exponentialRampToValueAtTime(n.to, a + (n.sweep || n.len));
       const gain = ctx.createGain();
-      const a = t0 + start;
+      const peak = level * (n.gain ?? 1);
       gain.gain.setValueAtTime(0.0001, a);
-      gain.gain.exponentialRampToValueAtTime(level, a + 0.02); // soft attack
-      gain.gain.exponentialRampToValueAtTime(0.0001, a + len); // gentle fade
+      gain.gain.exponentialRampToValueAtTime(peak, a + (n.attack ?? 0.02)); // soft start
+      gain.gain.exponentialRampToValueAtTime(0.0001, a + n.len); // gentle fade
       osc.connect(gain).connect(ctx.destination);
       osc.start(a);
-      osc.stop(a + len + 0.02);
+      osc.stop(a + n.len + 0.02);
       osc.onended = () => { osc.disconnect(); gain.disconnect(); };
     }
-    return Math.max(...notes.map(([, start, len]) => start + len));
+    return Math.max(...sound.notes.map((n) => n.start + n.len));
   }
 
   pause() {

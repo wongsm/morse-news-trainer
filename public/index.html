@@ -80,6 +80,20 @@
           <label data-mode="letter"><input type="checkbox" name="feedbackTones"> Letter mode: play a soft sound for right and wrong answers</label>
         </div>
 
+        <div class="span-2 answer-sounds" data-mode="letter">
+          <label class="field">Right-answer sound
+            <select name="rightSound"></select>
+          </label>
+          <label class="field">Wrong-answer sound
+            <select name="wrongSound"></select>
+          </label>
+          <div class="sound-test">
+            <span class="hint">Sound test</span>
+            <button type="button" id="btn-test-right">▶ Right</button>
+            <button type="button" id="btn-test-wrong">▶ Wrong</button>
+          </div>
+        </div>
+
         <div class="span-2 settings-actions">
           <button type="button" id="btn-defaults">Reset to defaults</button>
           <span id="defaults-note" class="hint" role="status"></span>
@@ -89,7 +103,7 @@
 
     <section class="card" id="practice">
       <h2>Practice</h2>
-      <p id="status" class="status" role="status">Press <b>New text</b> to load a news article.</p>
+      <p id="status" class="status" role="status">Press <b>New text</b> to load some practice text.</p>
 
       <div class="controls">
         <button type="button" id="btn-new" class="primary">New text</button>
