@@ -62,3 +62,20 @@ test('blocked word list does not catch ordinary words', () => {
   assert.ok(!BLOCKED.test('assume the class will pass'));
   assert.ok(BLOCKED.test('what the shit'));
 });
+
+test('authorName and pickBooks choose Franklin plus English collections of sayings', async () => {
+  const { authorName, pickBooks } = await import('../scripts/fetch-texts.js');
+  assert.equal(authorName('Franklin, Benjamin, 1706-1790'), 'Benjamin Franklin');
+  assert.equal(authorName('Hazlitt, William Carew, 1834-1913; Smith, J.'), 'William Carew Hazlitt');
+  const rows = [
+    ['Text#', 'Type', 'Issued', 'Title', 'Language', 'Authors', 'Subjects'],
+    ['1', 'Text', '', 'The Way to Wealth', 'en', 'Franklin, Benjamin', 'Conduct of life'],
+    ['2', 'Text', '', 'English Proverbs and Proverbial Phrases', 'en', 'Hazlitt, W. Carew', 'Proverbs, English'],
+    ['3', 'Text', '', 'Maxims', 'en', 'La Rochefoucauld', 'Maxims'],
+    ['4', 'Text', '', 'The Book of Proverbs', 'en', '', 'Bible. Proverbs -- Commentaries'],
+    ['5', 'Text', '', 'Proverbes français', 'fr', '', 'Proverbs, French'],
+    ['6', 'Sound', '', 'Proverbs read aloud', 'en', '', 'Proverbs'],
+    ['7', 'Text', '', 'A Novel', 'en', 'Someone', 'Fiction'],
+  ];
+  assert.deepEqual(pickBooks(rows).map((b) => b.id).sort(), ['1', '2', '3']);
+});

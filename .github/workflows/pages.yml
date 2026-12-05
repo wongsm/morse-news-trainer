@@ -38,8 +38,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: public/texts
-          key: texts-v2-${{ steps.day.outputs.day }}
-          restore-keys: texts-v2-
+          key: texts-v3-${{ steps.day.outputs.day }}
+          restore-keys: texts-v3-
       - name: Fetch idioms, proverbs, quotes, sentences and sayings
         if: steps.texts.outputs.cache-hit != 'true'
         run: node scripts/fetch-texts.js
@@ -49,7 +49,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: public/texts
-          key: texts-v2-${{ steps.day.outputs.day }}
+          key: texts-v3-${{ steps.day.outputs.day }}
       - name: Stamp version (makes browsers load the new files)
         run: |
           v="${GITHUB_SHA::7}"

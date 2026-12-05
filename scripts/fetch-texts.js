@@ -11,7 +11,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { toText } from '../api/news.js';
 
-const UA = 'MorseNewsTrainer/1.0 (Morse code practice app)';
+// Wikimedia and others ask automated tools to say who they are and how to reach them.
+const UA = 'MorseNewsTrainer/1.0 (https://github.com/wongsm/morse-news-trainer; Morse code practice app)';
 const OUT = new URL('../public/texts/', import.meta.url);
 const TODAY = new Date().toISOString().slice(0, 10);
 const FORCE = process.argv.includes('--force');
@@ -233,27 +234,49 @@ export function sayingsFromBook(raw) {
   return [...out];
 }
 
-async function sayings() {
-  const csv = await get('https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv', 'text', 60000);
-  const rows = parseCsv(csv);
+/** "Franklin, Benjamin, 1706-1790" -> "Benjamin Franklin" (first author only). */
+export function authorName(field) {
+  const first = (field || '').split(';')[0].replace(/\[[^\]]*\]/g, '').trim();
+  const parts = first.split(',').map((p) => p.trim()).filter((p) => p && !/\d/.test(p));
+  return parts.length >= 2 ? `${parts[1]} ${parts[0]}` : parts[0] || '';
+}
+
+/** Gutenberg books of sayings: Franklin's Poor Richard, plus collections of proverbs, maxims and aphorisms. */
+export function pickBooks(rows, { maxOthers = 8 } = {}) {
   const head = rows[0].map((h) => h.trim().toLowerCase());
   const col = (name) => head.findIndex((h) => h.startsWith(name));
-  const [cId, cTitle, cLang, cAuth] = [col('text#'), col('title'), col('language'), col('authors')];
-  const books = rows.slice(1).filter((r) => /poor richard|way to wealth/i.test(r[cTitle] || '') && /franklin/i.test(r[cAuth] || '') && /en/.test(r[cLang] || ''));
-  if (!books.length) throw new Error('no Poor Richard books found in the catalog');
+  const c = { id: col('text#'), type: col('type'), title: col('title'), lang: col('language'), auth: col('authors'), subj: col('subjects') };
+  const books = rows.slice(1)
+    .filter((r) => r[c.id] && (c.type < 0 || /text/i.test(r[c.type] || '')) && /\ben\b/.test(r[c.lang] || ''))
+    .map((r) => ({ id: r[c.id], title: (r[c.title] || '').replace(/\s+/g, ' ').trim(), authors: r[c.auth] || '', subjects: r[c.subj] || '' }));
+  const franklin = books.filter((b) => /poor richard|way to wealth/i.test(b.title) && /franklin/i.test(b.authors));
+  const collections = books.filter((b) =>
+    !franklin.includes(b)
+    && /\b(proverbs|maxims|aphorisms|adages|apothegms)\b/i.test(`${b.title} ${b.subjects}`)
+    && !/bible|commentar|sermon|hebrew|latin|greek|french|german|spanish|italian|chinese|japanese|arabic/i.test(`${b.title} ${b.subjects}`));
+  return [...franklin, ...sample(collections, maxOthers)];
+}
+
+async function sayings() {
+  const csv = await get('https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv', 'text', 90000);
+  const books = pickBooks(parseCsv(csv));
+  if (!books.length) throw new Error('no books of sayings found in the catalog');
+  console.log(`  Gutenberg: using ${books.length} books`);
   const items = [];
-  for (const b of books.slice(0, 4)) {
-    const id = b[cId];
+  for (const b of books) {
     try {
-      const text = await get(`https://www.gutenberg.org/cache/epub/${id}/pg${id}.txt`, 'text', 60000);
-      const found = sayingsFromBook(text);
-      const title = (b[cTitle] || '').replace(/\s+/g, ' ').trim();
-      for (const s of found) items.push({ text: s, author: 'Benjamin Franklin', book: title, link: `https://www.gutenberg.org/ebooks/${id}` });
-      console.log(`  Gutenberg #${id} "${title}": ${found.length} sayings`);
-    } catch (e) { console.warn(`  Gutenberg #${id} failed: ${e.message}`); }
-    await sleep(500);
+      const text = await get(`https://www.gutenberg.org/cache/epub/${b.id}/pg${b.id}.txt`, 'text', 60000);
+      const isFranklin = /franklin/i.test(b.authors);
+      // Take a balanced number from each book so one big book doesn't crowd out the rest.
+      const found = sample(sayingsFromBook(text), isFranklin ? 200 : 120);
+      for (const t of found) {
+        items.push({ text: t, author: isFranklin ? 'Benjamin Franklin' : '', book: b.title, link: `https://www.gutenberg.org/ebooks/${b.id}` });
+      }
+      console.log(`  Gutenberg #${b.id} "${b.title.slice(0, 70)}" (${authorName(b.authors) || 'unknown'}): ${found.length} sayings`);
+    } catch (e) { console.warn(`  Gutenberg #${b.id} failed: ${e.message}`); }
+    await sleep(1000);
   }
-  return sample(items, 600);
+  return items;
 }
 
 // ---------- main ----------

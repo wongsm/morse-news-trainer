@@ -25,7 +25,7 @@ const TEXT_SOURCES = {
   proverbs: { label: 'Proverbs', builtin: PROVERBS, credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_proverbs' },
   quotes: { label: 'Famous quotes', builtin: QUOTES, credit: 'ZenQuotes API and Quotable', link: 'https://zenquotes.io/' },
   sentences: { label: 'Everyday sentences', builtin: SENTENCES, credit: 'Tatoeba', license: 'CC BY 2.0 FR', link: 'https://tatoeba.org/' },
-  sayings: { label: "Classic sayings (Franklin's Poor Richard)", builtin: SAYINGS, credit: 'Project Gutenberg', license: 'Public domain', link: 'https://www.gutenberg.org/' },
+  sayings: { label: 'Classic sayings', builtin: SAYINGS, credit: 'Project Gutenberg', license: 'Public domain', link: 'https://www.gutenberg.org/' },
   ham: { label: 'Ham radio contacts (Q-codes and abbreviations)' },
 };
 
@@ -498,12 +498,13 @@ function renderAbout(round) {
     return;
   }
 
-  const heading = { idioms: 'What the idioms mean', proverbs: 'What the proverbs mean', quotes: 'Who said it', sayings: 'The sayings', sentences: 'The sentences' }[round.kind];
+  const heading = { idioms: 'What the idioms mean', proverbs: 'What the proverbs mean', quotes: 'Who said it', sayings: 'Where the sayings come from', sentences: 'The sentences' }[round.kind];
   box.append(el('h3', '', heading));
   for (const it of round.used) {
     const li = el('li');
     if (it.meaning) li.append(link(it.text, it.link), el('span', 'meaning', ` — ${it.meaning}`));
     else if (it.author) li.append(`“${it.text}” `, el('span', 'meaning', `— ${it.author}${it.book ? `, ${it.book}` : ''}`));
+    else if (it.book) li.append(`“${it.text}” `, el('span', 'meaning', '— from '), link(it.book, it.link));
     else li.append(link(it.text, it.link));
     list.append(li);
   }
