@@ -47,6 +47,14 @@ export class MorsePlayer {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AC();
+      // Everything plays through a limiter, so sounds can be loud without distorting.
+      this.out = this.ctx.createDynamicsCompressor();
+      this.out.threshold.value = -4;
+      this.out.knee.value = 4;
+      this.out.ratio.value = 12;
+      this.out.attack.value = 0.002;
+      this.out.release.value = 0.1;
+      this.out.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended' && !this.run) this.ctx.resume();
     return this.ctx;
@@ -68,9 +76,9 @@ export class MorsePlayer {
     osc.frequency.value = opts.freq;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(this.out);
 
-    const level = Math.pow(Math.min(1, Math.max(0, opts.volume)), 2) * 0.6;
+    const level = Math.min(1, Math.max(0, opts.volume)) * 0.85;
     const t0 = ctx.currentTime + LEAD_IN;
     for (const { start, end } of sched.tones) {
       const a = t0 + start;
@@ -133,7 +141,7 @@ export class MorsePlayer {
     const sound = set[style] || set.a;
     const ctx = this.unlock();
     // Wrong sounds a little quieter than right ones, so they stay gentle.
-    const level = Math.pow(Math.min(1, Math.max(0, volume)), 2) * (correct ? 0.22 : 0.18);
+    const level = Math.min(1, Math.max(0, volume)) * (correct ? 0.6 : 0.5);
     if (level < 0.001) return 0; // volume turned right down: no sound
     const t0 = ctx.currentTime + 0.01;
     for (const n of sound.notes) {
@@ -147,7 +155,7 @@ export class MorsePlayer {
       gain.gain.setValueAtTime(0.0001, a);
       gain.gain.exponentialRampToValueAtTime(peak, a + (n.attack ?? 0.02)); // soft start
       gain.gain.exponentialRampToValueAtTime(0.0001, a + n.len); // gentle fade
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(this.out);
       osc.start(a);
       osc.stop(a + n.len + 0.02);
       osc.onended = () => { osc.disconnect(); gain.disconnect(); };

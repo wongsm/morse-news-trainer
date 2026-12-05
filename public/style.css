@@ -139,3 +139,4 @@ th { color: var(--muted); font-weight: 600; }
 /* Keep everything inside narrow phone screens. */
 main > * { min-width: 0; }
 fieldset { min-width: 0; }
+.letter-typed .typed-wrong { color: var(--bad); background: var(--bad-bg); border-radius: 3px; font-weight: 700; }

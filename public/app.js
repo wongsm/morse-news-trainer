@@ -359,7 +359,19 @@ function setLetterInputsEnabled(on) {
 
 function renderLetterTyped(typed) {
   const box = $('#letter-typed');
-  box.textContent = typed;
+  const expected = state.round?.text || '';
+  box.replaceChildren();
+  // Letters keyed in wrongly are shown in red; the right ones stay in the normal colour.
+  let run = '';
+  for (let i = 0; i < typed.length; i++) {
+    if (typed[i] !== ' ' && typed[i] !== expected[i]) {
+      if (run) { box.append(run); run = ''; }
+      const bad = el('span', 'typed-wrong', typed[i]);
+      bad.title = `You keyed ${typed[i]}, it was ${expected[i]}`;
+      box.append(bad);
+    } else run += typed[i];
+  }
+  if (run) box.append(run);
   const cur = document.createElement('span');
   cur.className = 'cursor';
   cur.innerHTML = '&nbsp;';
