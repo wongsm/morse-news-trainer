@@ -98,6 +98,36 @@ export class MorsePlayer {
     if (this.run === run) this.run = null;
   }
 
+  /**
+   * Short, soft feedback sound for letter mode, separate from the Morse tones.
+   * Right: two quick rising notes. Wrong: two low, gently falling notes.
+   * Returns how long it lasts, in seconds.
+   */
+  feedback(correct, volume = 0.7) {
+    const ctx = this.unlock();
+    const level = Math.pow(Math.min(1, Math.max(0, volume)), 2) * 0.22;
+    if (level < 0.001) return 0; // volume turned right down: no sound
+    const notes = correct
+      ? [[784, 0, 0.12], [1047, 0.09, 0.2]] // G5 then C6
+      : [[294, 0, 0.18], [247, 0.14, 0.26]]; // D4 then B3
+    const t0 = ctx.currentTime + 0.01;
+    for (const [freq, start, len] of notes) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const gain = ctx.createGain();
+      const a = t0 + start;
+      gain.gain.setValueAtTime(0.0001, a);
+      gain.gain.exponentialRampToValueAtTime(level, a + 0.02); // soft attack
+      gain.gain.exponentialRampToValueAtTime(0.0001, a + len); // gentle fade
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(a);
+      osc.stop(a + len + 0.02);
+      osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+    }
+    return Math.max(...notes.map(([, start, len]) => start + len));
+  }
+
   pause() {
     if (this.run && this.ctx.state === 'running') this.ctx.suspend();
   }

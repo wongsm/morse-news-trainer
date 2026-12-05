@@ -102,7 +102,10 @@ export class LetterSession {
     if (this.done || this.paused || this.pos >= this.text.length) return;
     this.player.stop();
     const expected = this.text[this.pos];
-    if (ch !== expected) this.hooks.onWrong(expected, ch);
+    const right = ch === expected;
+    if (!right) this.hooks.onWrong(expected, ch);
+    // Soft right/wrong sound; the next character waits until it has finished.
+    const soundLen = this.settings.feedbackTones ? this.player.feedback(right, this.settings.volume) : 0;
     this.typed += ch;
     this.pos++;
     const wordEnds = this.text[this.pos] === ' ';
@@ -110,7 +113,7 @@ export class LetterSession {
     this.hooks.onTyped(this.typed);
     if (this.pos >= this.text.length) return this.finish();
     const t = timing(this.settings.charWpm, this.settings.overallWpm);
-    const gap = Math.max(0.15, wordEnds ? t.wordGap : t.charGap);
+    const gap = Math.max(0.15, soundLen ? soundLen + 0.25 : 0, wordEnds ? t.wordGap : t.charGap);
     this.nextTimer = setTimeout(() => this.playCurrent(), gap * 1000);
   }
 
