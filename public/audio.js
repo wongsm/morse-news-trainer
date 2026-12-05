@@ -2,6 +2,11 @@
 // Tones are scheduled on the audio clock, so timing stays exact even at high WPM.
 import { buildSchedule, timing } from './morse.js';
 
+/** Add a quiet note at twice the pitch to each note, so small speakers can play it. */
+function withOvertones(notes, level = 0.35) {
+  return notes.flatMap((n) => [n, { ...n, freq: n.freq * 2, to: n.to && n.to * 2, gain: (n.gain ?? 1) * level }]);
+}
+
 // Soft right/wrong sounds for letter mode. Each note: frequency (Hz), start and length (s),
 // optional pitch sweep (to), wave type, relative loudness (gain) and attack time.
 export const ANSWER_SOUNDS = {
@@ -12,11 +17,14 @@ export const ANSWER_SOUNDS = {
     d: { label: 'D. Wooden tok', notes: [{ freq: 620, start: 0, len: 0.09, attack: 0.003 }, { freq: 1550, start: 0, len: 0.04, attack: 0.002, gain: 0.3 }] },
     e: { label: 'E. Gentle pop', notes: [{ freq: 420, to: 950, sweep: 0.05, start: 0, len: 0.09, attack: 0.005 }] },
   },
+  // Phone speakers can't play deep notes (below ~400 Hz), so the "low" wrong sounds sit
+  // around 330–520 Hz and each note carries a quiet overtone (twice the pitch) that
+  // small speakers reproduce well.
   wrong: {
-    a: { label: 'A. Two-note fall', notes: [{ freq: 294, start: 0, len: 0.18 }, { freq: 247, start: 0.14, len: 0.26 }] },
-    b: { label: 'B. Low hum', notes: [{ freq: 220, start: 0, len: 0.3, attack: 0.05 }] },
-    c: { label: 'C. Soft "uh-oh"', notes: [{ freq: 392, start: 0, len: 0.14 }, { freq: 330, start: 0.17, len: 0.3 }] },
-    d: { label: 'D. Muted thud', notes: [{ freq: 160, to: 90, start: 0, len: 0.14, attack: 0.004, gain: 1.4 }] },
+    a: { label: 'A. Two-note fall', notes: withOvertones([{ freq: 494, start: 0, len: 0.18 }, { freq: 415, start: 0.14, len: 0.26 }]) },
+    b: { label: 'B. Low hum', notes: withOvertones([{ freq: 392, start: 0, len: 0.3, attack: 0.05 }]) },
+    c: { label: 'C. Soft "uh-oh"', notes: withOvertones([{ freq: 523, start: 0, len: 0.14 }, { freq: 440, start: 0.17, len: 0.3 }]) },
+    d: { label: 'D. Muted thud', notes: withOvertones([{ freq: 330, to: 200, start: 0, len: 0.14, attack: 0.004, gain: 1.2 }], 0.5) },
   },
 };
 
@@ -124,7 +132,8 @@ export class MorsePlayer {
     const set = correct ? ANSWER_SOUNDS.right : ANSWER_SOUNDS.wrong;
     const sound = set[style] || set.a;
     const ctx = this.unlock();
-    const level = Math.pow(Math.min(1, Math.max(0, volume)), 2) * 0.22;
+    // Wrong sounds a little quieter than right ones, so they stay gentle.
+    const level = Math.pow(Math.min(1, Math.max(0, volume)), 2) * (correct ? 0.22 : 0.18);
     if (level < 0.001) return 0; // volume turned right down: no sound
     const t0 = ctx.currentTime + 0.01;
     for (const n of sound.notes) {
