@@ -200,7 +200,9 @@ async function loadText() {
       listCache[kind] = body;
     }
     const body = listCache[kind];
-    state.pool = { kind, items: body.items, meta: { credit: body.credit, license: body.license, link: body.link } };
+    // A short download (e.g. one small book) is topped up with the built-in list.
+    const items = body.items.length < 40 ? [...body.items, ...src.builtin] : body.items;
+    state.pool = { kind, items, meta: { credit: body.credit, license: body.license, link: body.link } };
   } catch {
     state.pool = { kind, items: src.builtin, meta: { credit: 'built-in list' } };
   }
@@ -508,7 +510,7 @@ function renderAbout(round) {
   box.append(list);
 
   const meta = round.meta || {};
-  if (meta.credit === 'built-in list') {
+  if (meta.credit === 'built-in list' || round.used.every((u) => !u.link && !u.source)) {
     credit.append('Text from the app’s built-in list.');
   } else {
     const fromQuotes = round.kind === 'quotes' ? [...new Set(round.used.map((u) => u.source).filter(Boolean))] : [];

@@ -24,10 +24,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wordCount = (s) => s.trim().split(/\s+/).length;
 const plain = (s) => /^[A-Za-z0-9 ,.'"?!;:()&\-]+$/.test(s);
 
-async function get(url, type = 'json', timeoutMs = 20000) {
-  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(timeoutMs) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return type === 'json' ? res.json() : res.text();
+async function get(url, type = 'json', timeoutMs = 20000, tries = 4) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(timeoutMs) });
+    if (res.ok) return type === 'json' ? res.json() : res.text();
+    // Too many requests / busy: wait as long as the server asks (or back off), then retry.
+    if ((res.status === 429 || res.status === 503) && attempt < tries) {
+      const wait = Math.min(120, Number(res.headers.get('retry-after')) || 15 * attempt);
+      console.warn(`  HTTP ${res.status}, waiting ${wait} s before retrying`);
+      await sleep(wait * 1000);
+      continue;
+    }
+    throw new Error(`HTTP ${res.status} for ${url.toString().slice(0, 100)}`);
+  }
 }
 
 function sample(arr, k) {
@@ -39,14 +48,14 @@ function sample(arr, k) {
   return a.slice(0, k);
 }
 
-async function mapLimit(items, limit, fn) {
+async function mapLimit(items, limit, fn, pauseMs = 250) {
   const out = [];
   let next = 0;
   async function worker() {
     while (next < items.length) {
       const i = next++;
       try { out[i] = await fn(items[i]); } catch { out[i] = null; }
-      await sleep(100);
+      await sleep(pauseMs);
     }
   }
   await Promise.all(Array.from({ length: limit }, worker));
@@ -54,22 +63,34 @@ async function mapLimit(items, limit, fn) {
 }
 
 // ---------- Wiktionary ----------
-async function categoryTitles(category, max = 12000) {
+/** Up to ~500 titles from each of a few random starting letters (a handful of polite requests). */
+async function categoryTitles(category, starts = 4) {
+  const letters = sample([...'ABCDEFGHIJKLMNOPRSTUVW'], starts);
+  const titles = new Set();
+  for (const letter of letters) {
+    try {
+      for (const t of await categoryPage(category, letter)) titles.add(t);
+    } catch (e) { console.warn(`  ${category} from "${letter}": ${e.message}`); }
+    await sleep(1500);
+  }
+  return [...titles];
+}
+
+async function categoryPage(category, letter) {
   const titles = [];
   let cont = '';
-  do {
+  {
     const u = new URL('https://en.wiktionary.org/w/api.php');
     const params = {
       action: 'query', list: 'categorymembers', cmtitle: `Category:${category}`,
       cmlimit: '500', cmnamespace: '0', cmtype: 'page', format: 'json', formatversion: '2',
     };
     for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+    u.searchParams.set('cmstartsortkeyprefix', letter);
     if (cont) u.searchParams.set('cmcontinue', cont);
     const j = await get(u);
     titles.push(...(j.query?.categorymembers || []).map((m) => m.title));
-    cont = j.continue?.cmcontinue || '';
-    await sleep(200);
-  } while (cont && titles.length < max);
+  }
   return titles;
 }
 
@@ -95,7 +116,7 @@ async function wiktionary(category, want) {
     .filter((t) => plain(t) && !t.includes('/') && wordCount(t) >= 2 && wordCount(t) <= 12 && !BLOCKED.test(t));
   if (!titles.length) throw new Error(`no titles in ${category}`);
   const chosen = sample(titles, Math.round(want * 1.5));
-  const defs = await mapLimit(chosen, 4, async (title) => {
+  const defs = await mapLimit(chosen, 2, async (title) => {
     const j = await get(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(title.replace(/ /g, '_'))}`);
     const meaning = firstDefinition(j);
     return meaning ? { text: title, meaning, link: `https://en.wiktionary.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}` } : null;
@@ -225,8 +246,8 @@ async function sayings() {
 
 // ---------- main ----------
 const SOURCES = {
-  idioms: { run: () => wiktionary('English_idioms', 200), credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_idioms' },
-  proverbs: { run: () => wiktionary('English_proverbs', 200), credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_proverbs' },
+  idioms: { run: () => wiktionary('English_idioms', 120), credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_idioms' },
+  proverbs: { run: () => wiktionary('English_proverbs', 120), credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_proverbs' },
   quotes: { run: quotes, credit: 'ZenQuotes API and Quotable', license: '', link: 'https://zenquotes.io/' },
   sentences: { run: () => sentences(2000), credit: 'Tatoeba', license: 'CC BY 2.0 FR', link: 'https://tatoeba.org/' },
   sayings: { run: sayings, credit: 'Project Gutenberg', license: 'Public domain', link: 'https://www.gutenberg.org/' },
@@ -247,6 +268,7 @@ async function main() {
     try {
       const items = await src.run();
       if (!items.length) throw new Error('nothing usable');
+      if (old?.items?.length > items.length * 2) throw new Error(`only ${items.length} items today`);
       const { run, ...meta } = src;
       await writeFile(file, JSON.stringify({ id, fetched: TODAY, ...meta, items }));
       summary.push(`✓ ${id}: ${items.length}`);
