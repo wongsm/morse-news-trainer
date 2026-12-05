@@ -30,6 +30,18 @@ jobs:
       - run: npm test
       - name: Fetch news feeds
         run: node scripts/fetch-news.js
+      - name: Pick today's date
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore practice texts (refreshed once a day)
+        uses: actions/cache@v4
+        with:
+          path: public/texts
+          key: texts-${{ steps.day.outputs.day }}
+          restore-keys: texts-
+      - name: Fetch idioms, proverbs, quotes, sentences and sayings
+        run: node scripts/fetch-texts.js
+        timeout-minutes: 10
       - name: Stamp version (makes browsers load the new files)
         run: |
           v="${GITHUB_SHA::7}"

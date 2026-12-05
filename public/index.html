@@ -9,7 +9,7 @@
 <body>
   <header class="top">
     <h1>Morse News Trainer</h1>
-    <p class="sub">Copy Morse code made from today's news headlines.</p>
+    <p class="sub">Copy Morse code made from news, idioms, proverbs, quotes and real ham radio exchanges.</p>
   </header>
 
   <main>
@@ -51,7 +51,20 @@
           <input type="range" name="volume" min="0" max="100" step="1">
         </label>
 
-        <label class="field">News feed
+        <label class="field">Text source
+          <select name="textSource">
+            <option value="news">News headlines</option>
+            <option value="idioms">Idioms (with meanings)</option>
+            <option value="proverbs">Proverbs (with meanings)</option>
+            <option value="quotes">Famous quotes</option>
+            <option value="sentences">Everyday sentences</option>
+            <option value="sayings">Classic sayings (Franklin)</option>
+            <option value="ham">Ham radio contacts (Q-codes)</option>
+            <option value="mix">Mix (random each time)</option>
+          </select>
+        </label>
+
+        <label class="field" data-source="news">News feed
           <select name="feed" id="feed-select">
             <option value="random">Random feed</option>
           </select>
@@ -123,6 +136,7 @@
       </div>
       <div id="compare" class="compare"></div>
       <div id="trouble"></div>
+      <div id="about" class="about"></div>
       <p id="credit" class="credit"></p>
       <div class="controls">
         <button type="button" id="btn-again">Same text again</button>

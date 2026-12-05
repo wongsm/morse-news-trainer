@@ -1,10 +1,12 @@
 // Wires the page together: settings, loading news, running a round, results and history.
 import { CHARSETS, CHARSET_LABELS, MORSE, buildSchedule, timing } from './morse.js';
-import { pickWords } from './text.js';
+import { pickWords, pickItems } from './text.js';
 import { score } from './compare.js';
 import { MorsePlayer } from './audio.js';
 import { FreeSession, LetterSession } from './practice.js';
 import { FALLBACK_ARTICLES } from './fallback.js';
+import { IDIOMS, PROVERBS, QUOTES, SAYINGS, SENTENCES } from './builtin.js';
+import { hamQso, glossaryFor } from './ham.js';
 
 const $ = (sel) => document.querySelector(sel);
 const SETTINGS_KEY = 'mnt-settings';
@@ -12,16 +14,28 @@ const HISTORY_KEY = 'mnt-history';
 
 const DEFAULTS = {
   charset: 'letters', words: 10, mode: 'letter', charWpm: 15, overallWpm: 5,
-  freq: 600, volume: 70, feed: 'random', grace: 5, light: true, flashAnswer: true,
+  freq: 600, volume: 70, textSource: 'news', feed: 'random', grace: 5, light: true, flashAnswer: true,
+};
+
+// Where the practice text comes from. Downloaded lists live in texts/<id>.json
+// (refreshed daily by the GitHub Action); built-in lists are used if they're missing.
+const TEXT_SOURCES = {
+  news: { label: 'News headlines' },
+  idioms: { label: 'Idioms', builtin: IDIOMS, credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_idioms' },
+  proverbs: { label: 'Proverbs', builtin: PROVERBS, credit: 'Wiktionary', license: 'CC BY-SA 4.0', link: 'https://en.wiktionary.org/wiki/Category:English_proverbs' },
+  quotes: { label: 'Famous quotes', builtin: QUOTES, credit: 'ZenQuotes API and Quotable', link: 'https://zenquotes.io/' },
+  sentences: { label: 'Everyday sentences', builtin: SENTENCES, credit: 'Tatoeba', license: 'CC BY 2.0 FR', link: 'https://tatoeba.org/' },
+  sayings: { label: "Classic sayings (Franklin's Poor Richard)", builtin: SAYINGS, credit: 'Project Gutenberg', license: 'Public domain', link: 'https://www.gutenberg.org/' },
+  ham: { label: 'Ham radio contacts (Q-codes and abbreviations)' },
 };
 
 const form = $('#settings');
 const player = new MorsePlayer();
 const state = {
   settings: loadSettings(),
-  articles: null, // articles from the last feed load
+  pool: null, // { kind, articles | items, meta } – text to pick from
   feedNote: '',
-  round: null, // { text, sources, charset }
+  round: null, // { text, kind, sources | used, charset }
   session: null,
 };
 
@@ -59,6 +73,7 @@ function updateOutputs() {
   for (const out of form.querySelectorAll('output[data-for]')) out.textContent = form.elements[out.dataset.for].value;
   const mode = state.settings.mode;
   for (const el of form.querySelectorAll('[data-mode]')) el.hidden = el.dataset.mode !== mode;
+  for (const el of form.querySelectorAll('[data-source]')) el.hidden = el.dataset.source !== state.settings.textSource;
   $('#light').classList.toggle('off-setting', !state.settings.light);
 }
 
@@ -81,7 +96,12 @@ function applySettings(s) {
   showMode();
   if (prev.charset !== s.charset) renderKeypad();
   // If a text is loaded but not started, re-pick it when the character set or length changes.
-  if (state.round && !state.session && state.articles && (prev.charset !== s.charset || prev.words !== s.words)) {
+  if (!state.session && (prev.textSource !== s.textSource || prev.feed !== s.feed) && state.round) {
+    state.round = null;
+    state.pool = null;
+    $('#btn-play').disabled = true;
+    setStatus('Text source changed. Press New text to load it.');
+  } else if (state.round && !state.session && state.pool && (prev.charset !== s.charset || prev.words !== s.words)) {
     pickRound();
   } else if (state.round && !state.session) {
     showReady();
@@ -139,7 +159,7 @@ async function loadFeedList() {
   if (sel.value !== state.settings.feed) sel.value = 'random';
 }
 
-async function loadArticles() {
+async function loadNews() {
   try {
     await feedListReady;
     if (!feedSource) throw new Error('no news source available');
@@ -149,11 +169,40 @@ async function loadArticles() {
       if (!id) throw new Error('no feeds were fetched');
     }
     const body = await getJson(feedSource === 'static' ? `news/${id}.json` : `api/news?feed=${encodeURIComponent(id)}`);
-    state.articles = body.items.map((i) => ({ title: i.title, text: i.text, link: i.link, source: i.source || body.name }));
+    state.pool = { kind: 'news', articles: body.items.map((i) => ({ title: i.title, text: i.text, link: i.link, source: i.source || body.name })) };
     state.feedNote = '';
   } catch (err) {
-    state.articles = FALLBACK_ARTICLES;
+    state.pool = { kind: 'news', articles: FALLBACK_ARTICLES };
     state.feedNote = `Couldn't reach the news feed (${err.message}). Using a built-in practice passage.`;
+  }
+}
+
+const listCache = {}; // downloaded lists, loaded once per visit
+
+async function loadText() {
+  let kind = state.settings.textSource;
+  if (kind === 'mix') {
+    const kinds = Object.keys(TEXT_SOURCES);
+    kind = kinds[Math.floor(Math.random() * kinds.length)];
+  }
+  if (!TEXT_SOURCES[kind]) kind = 'news';
+  state.feedNote = '';
+  if (kind === 'news') return loadNews();
+  if (kind === 'ham') {
+    state.pool = { kind, items: [...hamQso(), ...hamQso(), ...hamQso()] };
+    return;
+  }
+  const src = TEXT_SOURCES[kind];
+  try {
+    if (!listCache[kind]) {
+      const body = await getJson(`texts/${kind}.json`);
+      if (!body.items?.length) throw new Error('empty list');
+      listCache[kind] = body;
+    }
+    const body = listCache[kind];
+    state.pool = { kind, items: body.items, meta: { credit: body.credit, license: body.license, link: body.link } };
+  } catch {
+    state.pool = { kind, items: src.builtin, meta: { credit: 'built-in list' } };
   }
 }
 
@@ -170,14 +219,17 @@ function showMode() {
 
 function pickRound() {
   const s = state.settings;
-  const { text, sources } = pickWords(state.articles, s.words, s.charset);
-  if (!text) {
+  const pool = state.pool;
+  let picked;
+  if (pool.kind === 'news') picked = pickWords(pool.articles, s.words, s.charset);
+  else picked = pickItems(pool.items, s.words, s.charset, { shuffle: pool.kind !== 'ham' });
+  if (!picked.text) {
     state.round = null;
-    setStatus('That article had no usable text for this character set. Press New text to try another.');
+    setStatus('That text had nothing usable for this character set. Press New text to try another.');
     $('#btn-play').disabled = true;
     return;
   }
-  state.round = { text, sources, charset: s.charset };
+  state.round = { text: picked.text, kind: pool.kind, sources: picked.sources, used: picked.used, meta: pool.meta, charset: s.charset };
   showReady();
 }
 
@@ -193,7 +245,9 @@ function showReady() {
   const words = text.split(' ').length;
   const dur = buildSchedule(text, timing(s.charWpm, s.overallWpm)).duration;
   const timeNote = s.mode === 'free' ? `, about ${fmtDuration(dur)} at ${speedLabel()}` : ` at ${speedLabel()}`;
-  setStatus(`${state.feedNote ? state.feedNote + ' ' : ''}Ready: ${words} words, ${text.replace(/ /g, '').length} characters${timeNote}. The text stays hidden until you finish.`);
+  const kindNote = state.settings.textSource === 'mix' ? `${TEXT_SOURCES[state.round.kind].label}. ` : '';
+  const hamTip = state.round.kind === 'ham' && state.settings.charset === 'letters' ? ' Tip: choose Letters + numbers to hear call signs and reports in full.' : '';
+  setStatus(`${state.feedNote ? state.feedNote + ' ' : ''}${kindNote}Ready: ${words} words, ${text.replace(/ /g, '').length} characters${timeNote}. The text stays hidden until you finish.${hamTip}`);
   $('#btn-play').disabled = false;
   $('#btn-play').textContent = 'Start';
   setProgress(0);
@@ -204,8 +258,8 @@ async function newText() {
   $('#results').hidden = true;
   $('#btn-new').disabled = true;
   $('#btn-play').disabled = true;
-  setStatus('Loading news…');
-  await loadArticles();
+  setStatus('Loading text…');
+  await loadText();
   $('#btn-new').disabled = false;
   pickRound();
 }
@@ -393,27 +447,76 @@ function showResults(typed) {
     trouble.append(el('p', '', 'Perfect copy — try a faster speed!'));
   }
 
-  const credit = $('#credit');
-  credit.replaceChildren('Text from: ');
-  sources.forEach((src, i) => {
-    if (i) credit.append('; ');
-    credit.append(`${src.source} — `);
-    if (src.link) {
-      const a = el('a', '', src.title);
-      a.href = src.link;
-      a.target = '_blank';
-      a.rel = 'noopener';
-      credit.append(a);
-    } else credit.append(src.title);
-  });
+  renderAbout(state.round);
 
   $('#results').hidden = false;
   $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   addHistory({
-    at: Date.now(), mode: s.mode, charset, words: r.wordTotal,
+    at: Date.now(), mode: s.mode, kind: state.round.kind, charset, words: r.wordTotal,
     charWpm: s.charWpm, overallWpm: s.overallWpm, charAcc: r.charAcc, wordAcc: r.wordAcc,
   });
+}
+
+function link(text, href) {
+  if (!href) return document.createTextNode(text);
+  const a = el('a', '', text);
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+
+/** Meanings, authors, glossary and source credit shown after a round. */
+function renderAbout(round) {
+  const box = $('#about');
+  const credit = $('#credit');
+  box.replaceChildren();
+  credit.replaceChildren();
+
+  if (round.kind === 'news') {
+    credit.append('Text from: ');
+    round.sources.forEach((src, i) => {
+      if (i) credit.append('; ');
+      credit.append(`${src.source} — `, link(src.title, src.link));
+    });
+    return;
+  }
+
+  const list = el('ul', 'about-list');
+  if (round.kind === 'ham') {
+    box.append(el('h3', '', 'What the abbreviations mean'));
+    for (const g of glossaryFor(round.text)) {
+      const li = el('li');
+      li.append(el('b', '', g.term), ` — ${g.meaning}`);
+      list.append(li);
+    }
+    box.append(list);
+    credit.append('Practice contact made up by the app; call signs are random.');
+    return;
+  }
+
+  const heading = { idioms: 'What the idioms mean', proverbs: 'What the proverbs mean', quotes: 'Who said it', sayings: 'The sayings', sentences: 'The sentences' }[round.kind];
+  box.append(el('h3', '', heading));
+  for (const it of round.used) {
+    const li = el('li');
+    if (it.meaning) li.append(link(it.text, it.link), el('span', 'meaning', ` — ${it.meaning}`));
+    else if (it.author) li.append(`“${it.text}” `, el('span', 'meaning', `— ${it.author}${it.book ? `, ${it.book}` : ''}`));
+    else li.append(link(it.text, it.link));
+    list.append(li);
+  }
+  box.append(list);
+
+  const meta = round.meta || {};
+  if (meta.credit === 'built-in list') {
+    credit.append('Text from the app’s built-in list.');
+  } else {
+    const fromQuotes = round.kind === 'quotes' ? [...new Set(round.used.map((u) => u.source).filter(Boolean))] : [];
+    credit.append('Text from ', link(fromQuotes.length ? fromQuotes.join(' and ') : meta.credit, fromQuotes.includes('ZenQuotes') ? 'https://zenquotes.io/' : meta.link));
+    if (meta.license) credit.append(` (${meta.license})`);
+    if (fromQuotes.includes('ZenQuotes')) credit.append('. Inspirational quotes provided by ', link('ZenQuotes API', 'https://zenquotes.io/'));
+    credit.append('.');
+  }
 }
 
 // ---------- history ----------
@@ -433,7 +536,7 @@ function renderHistory() {
     const tr = el('tr');
     const cells = [
       new Date(e.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
-      e.mode === 'letter' ? 'Letter' : 'Free',
+      `${e.mode === 'letter' ? 'Letter' : 'Free'}${e.kind && e.kind !== 'news' ? ` · ${TEXT_SOURCES[e.kind]?.label.split(' (')[0] || e.kind}` : ''}`,
       CHARSET_LABELS[e.charset] || e.charset,
       e.words,
       speedLabel(e),
