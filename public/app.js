@@ -14,7 +14,7 @@ const HISTORY_KEY = 'mnt-history';
 
 const DEFAULTS = {
   charset: 'letters', words: 10, mode: 'letter', charWpm: 15, overallWpm: 5,
-  freq: 600, volume: 70, textSource: 'news', feed: 'random', grace: 5, light: true, flashAnswer: true,
+  freq: 600, volume: 70, textSource: 'proverbs', feed: 'random', grace: 5, light: true, flashAnswer: true,
 };
 
 // Where the practice text comes from. Downloaded lists live in texts/<id>.json
