@@ -132,7 +132,7 @@ function speedLabel(s = state.settings) {
 }
 
 // ---------- news ----------
-// News comes from static files in news/ (GitHub Pages, refreshed hourly by a GitHub Action).
+// News comes from static files in news/ (GitHub Pages, refreshed daily by a GitHub Action).
 // If those aren't there, the /api/news function is tried (Vercel or `npm run dev`).
 async function getJson(url) {
   const res = await fetch(url, { cache: 'no-cache' });

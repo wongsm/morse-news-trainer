@@ -22,7 +22,7 @@ To try the static news files locally, run `node scripts/fetch-news.js` first.
 No dependencies are needed (Node 18 or later).
 
 ## Hosting (GitHub Pages)
-The workflow in `.github/workflows/pages.yml` runs the tests, fetches the news feeds with `scripts/fetch-news.js` into `public/news/*.json`, and publishes `public/` to GitHub Pages. It runs on every push to `main` and every hour to refresh the news. To run it now, use **Actions → Build and deploy to GitHub Pages → Run workflow**.
+The workflow in `.github/workflows/pages.yml` runs the tests, fetches the news feeds with `scripts/fetch-news.js` into `public/news/*.json`, and publishes `public/` to GitHub Pages. It runs on every push to `main` and once a day (22:23 UTC) to refresh the news and practice texts. To run it now, use **Actions → Build and deploy to GitHub Pages → Run workflow**.
 
 It can also be deployed on Vercel: import the repository with framework preset "Other" and no build command. There the app uses the `api/news.js` function instead.
 
