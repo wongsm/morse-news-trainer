@@ -24,13 +24,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wordCount = (s) => s.trim().split(/\s+/).length;
 const plain = (s) => /^[A-Za-z0-9 ,.'"?!;:()&\-]+$/.test(s);
 
-async function get(url, type = 'json', timeoutMs = 20000, tries = 4) {
+async function get(url, type = 'json', timeoutMs = 20000, tries = 2) {
   for (let attempt = 1; ; attempt++) {
     const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(timeoutMs) });
     if (res.ok) return type === 'json' ? res.json() : res.text();
     // Too many requests / busy: wait as long as the server asks (or back off), then retry.
     if ((res.status === 429 || res.status === 503) && attempt < tries) {
-      const wait = Math.min(120, Number(res.headers.get('retry-after')) || 15 * attempt);
+      const wait = Math.min(30, Number(res.headers.get('retry-after')) || 10 * attempt);
       console.warn(`  HTTP ${res.status}, waiting ${wait} s before retrying`);
       await sleep(wait * 1000);
       continue;
@@ -70,7 +70,10 @@ async function categoryTitles(category, starts = 4) {
   for (const letter of letters) {
     try {
       for (const t of await categoryPage(category, letter)) titles.add(t);
-    } catch (e) { console.warn(`  ${category} from "${letter}": ${e.message}`); }
+    } catch (e) {
+      console.warn(`  ${category} from "${letter}": ${e.message}`);
+      if (/HTTP (429|403)/.test(e.message)) break; // refused: don't keep asking
+    }
     await sleep(1500);
   }
   return [...titles];
@@ -88,7 +91,7 @@ async function categoryPage(category, letter) {
     for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
     u.searchParams.set('cmstartsortkeyprefix', letter);
     if (cont) u.searchParams.set('cmcontinue', cont);
-    const j = await get(u);
+    const j = await get(u, 'json', 20000, 1);
     titles.push(...(j.query?.categorymembers || []).map((m) => m.title));
   }
   return titles;
@@ -116,8 +119,17 @@ async function wiktionary(category, want) {
     .filter((t) => plain(t) && !t.includes('/') && wordCount(t) >= 2 && wordCount(t) <= 12 && !BLOCKED.test(t));
   if (!titles.length) throw new Error(`no titles in ${category}`);
   const chosen = sample(titles, Math.round(want * 1.5));
+  let failures = 0;
   const defs = await mapLimit(chosen, 2, async (title) => {
-    const j = await get(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(title.replace(/ /g, '_'))}`);
+    if (failures >= 5) return null; // the server is refusing us: stop early
+    let j;
+    try {
+      j = await get(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(title.replace(/ /g, '_'))}`, 'json', 20000, 1);
+    } catch (e) {
+      if (/HTTP (429|403)/.test(e.message)) failures++;
+      throw e;
+    }
+    failures = 0;
     const meaning = firstDefinition(j);
     return meaning ? { text: title, meaning, link: `https://en.wiktionary.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}` } : null;
   });
