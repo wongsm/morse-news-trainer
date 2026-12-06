@@ -79,3 +79,22 @@ test('authorName and pickBooks choose Franklin plus English collections of sayin
   ];
   assert.deepEqual(pickBooks(rows).map((b) => b.id).sort(), ['1', '2', '3']);
 });
+
+test('pickItems reports where each item sits in the text', () => {
+  const items = [{ text: "Don't look back." }, { text: 'Go on' }];
+  const r = pickItems(items, 3, 'letters', { rand: () => 0.99, shuffle: false });
+  for (const sp of r.spans) assert.equal(r.text.slice(sp.start, sp.end), sp.item.text.toUpperCase().replace(/[^A-Z ]/g, ''));
+});
+
+test('hamMeaning explains abbreviations, reports, call signs and numbers', async () => {
+  const { hamMeaning } = await import('../public/ham.js');
+  assert.equal(hamMeaning('QTH'), 'my location is');
+  assert.match(hamMeaning('579', 'RST'), /readability 5 of 5, strength 7 of 9, tone 9 of 9/);
+  assert.equal(hamMeaning('579', '579'), hamMeaning('579', 'RST'));
+  assert.equal(hamMeaning('W1ABC'), "a station's call sign");
+  assert.equal(hamMeaning('9V1XY'), "a station's call sign");
+  assert.equal(hamMeaning('100W', 'PWR'), '100 watts');
+  assert.equal(hamMeaning('BOB', 'NAME'), "the operator's name");
+  assert.equal(hamMeaning('HELLO'), '');
+  assert.match(hamMeaning('CPY?'), /copy \(as a question\)/);
+});

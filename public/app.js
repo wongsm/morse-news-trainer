@@ -6,7 +6,7 @@ import { MorsePlayer, ANSWER_SOUNDS } from './audio.js';
 import { FreeSession, LetterSession } from './practice.js';
 import { FALLBACK_ARTICLES } from './fallback.js';
 import { IDIOMS, PROVERBS, QUOTES, SAYINGS, SENTENCES } from './builtin.js';
-import { hamQso, glossaryFor } from './ham.js';
+import { hamQso, glossaryFor, hamMeaning } from './ham.js';
 
 const $ = (sel) => document.querySelector(sel);
 const SETTINGS_KEY = 'mnt-settings';
@@ -241,7 +241,7 @@ function pickRound() {
     $('#btn-play').disabled = true;
     return;
   }
-  state.round = { text: picked.text, kind: pool.kind, sources: picked.sources, used: picked.used, meta: pool.meta, charset: s.charset };
+  state.round = { text: picked.text, kind: pool.kind, sources: picked.sources, used: picked.used, spans: picked.spans, meta: pool.meta, charset: s.charset };
   showReady();
 }
 
@@ -298,9 +298,10 @@ function startRound() {
   if (state.settings.mode === 'letter') {
     const flash = $('#letter-flash');
     flash.textContent = '';
+    resetLiveMeanings();
     state.session = new LetterSession(player, state.round.text, settings, {
       ...hooks,
-      onTyped: renderLetterTyped,
+      onTyped: (typed) => { renderLetterTyped(typed); showLiveMeanings(typed.length); },
       onWrong: (exp, got) => {
         if (!state.settings.flashAnswer) return;
         flash.textContent = `${got} ✗ — that was ${exp}  (${MORSE[exp] || ''})`;
@@ -355,6 +356,53 @@ function setLetterInputsEnabled(on) {
   if (!on) inp.blur();
   $('#btn-repeat').disabled = !on;
   for (const b of document.querySelectorAll('#keypad button')) b.disabled = !on;
+}
+
+// ---------- meanings shown while keying (letter mode) ----------
+let liveShown = new Set();
+
+function resetLiveMeanings() {
+  liveShown = new Set();
+  const box = $('#live-meanings');
+  box.replaceChildren();
+  box.hidden = true;
+}
+
+function addLiveMeaning(term, meaning, href) {
+  const box = $('#live-meanings');
+  // A term seen before moves back to the top instead of being listed twice.
+  for (const li of box.querySelectorAll('li')) if (li.dataset.term === term) li.remove();
+  const li = el('li');
+  li.dataset.term = term;
+  li.append(href ? link(term, href) : el('b', '', term), el('span', 'meaning', ` — ${meaning}`));
+  box.prepend(li);
+  box.hidden = false;
+}
+
+/** n = how many characters (including spaces) have been keyed so far. */
+function showLiveMeanings(n) {
+  const round = state.round;
+  if (!round) return;
+  if (round.kind === 'ham') {
+    // Each word, as soon as it has been keyed.
+    const words = [...round.text.matchAll(/\S+/g)];
+    words.forEach((m, i) => {
+      const end = m.index + m[0].length;
+      if (end > n || liveShown.has(i)) return;
+      liveShown.add(i);
+      const meaning = hamMeaning(m[0], i ? words[i - 1][0] : '');
+      if (meaning) addLiveMeaning(m[0], meaning);
+    });
+    return;
+  }
+  // Idioms, proverbs, quotes, sayings: each one once all of it has been keyed.
+  (round.spans || []).forEach((sp, i) => {
+    if (sp.end > n || liveShown.has(i)) return;
+    liveShown.add(i);
+    const it = sp.item;
+    const about = it.meaning || (it.author ? `${it.author}${it.book ? `, ${it.book}` : ''}` : it.book ? `from ${it.book}` : '');
+    if (about) addLiveMeaning(it.text, about, it.link);
+  });
 }
 
 function renderLetterTyped(typed) {

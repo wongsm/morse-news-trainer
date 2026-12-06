@@ -53,7 +53,8 @@ export function pickWords(articles, n, charset, rand = Math.random) {
  * Pick whole short items (idioms, proverbs, quotes, sentences, ham lines) until
  * there are at least `n` words. Items are never cut in half.
  * shuffle: random order (default); otherwise keep order and start at a random item.
- * Returns { text, words, used } (used = the items chosen, for meanings and credits).
+ * Returns { text, words, used, spans } (used = the items chosen, for meanings and credits;
+ * spans = where each item starts and ends in the text).
  */
 export function pickItems(items, n, charset, { rand = Math.random, shuffle = true } = {}) {
   let pool = items
@@ -72,11 +73,17 @@ export function pickItems(items, n, charset, { rand = Math.random, shuffle = tru
   }
   const out = [];
   const used = [];
+  const spans = []; // where each item sits in the text: { start, end, item }
+  let pos = 0;
   for (const it of pool) {
     if (out.length >= n) break;
+    if (out.length) pos += 1; // the space between items
+    const start = pos;
+    pos += it.words.join(' ').length;
     out.push(...it.words);
     const { words, ...rest } = it;
     used.push(rest);
+    spans.push({ start, end: pos, item: rest });
   }
-  return { text: out.join(' '), words: out, used };
+  return { text: out.join(' '), words: out, used, spans };
 }

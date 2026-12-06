@@ -135,3 +135,23 @@ export function glossaryFor(text) {
   }
   return out;
 }
+
+const CALLSIGN = /^[A-Z0-9]{1,3}\d[A-Z]{1,4}$/;
+
+/** Meaning of one word of a ham contact ('' if it's an ordinary word). prev = the word before it. */
+export function hamMeaning(word, prev = '') {
+  const w = word.replace(/\?$/, '');
+  if (GLOSSARY[w]) return GLOSSARY[w] + (word.endsWith('?') && w !== 'QRZ' && w !== 'QRL' ? ' (as a question)' : '');
+  const rst = w.match(/^([1-5])([1-9])([1-9])$/);
+  if (rst && (prev === 'RST' || prev === w)) {
+    return `signal report: readability ${rst[1]} of 5, strength ${rst[2]} of 9, tone ${rst[3]} of 9`;
+  }
+  let m;
+  if ((m = w.match(/^(\d+)W$/))) return `${m[1]} watts`;
+  if ((m = w.match(/^(\d+)C$/)) && prev === 'TEMP') return `${m[1]} degrees Celsius`;
+  if (prev === 'QSY' && /^\d{4,5}$/.test(w)) return `${w} kHz`;
+  if (CALLSIGN.test(w) && /[A-Z]/.test(w)) return 'a station\'s call sign';
+  if (prev === 'NAME') return 'the operator\'s name';
+  if (prev === 'QTH') return 'the station\'s location';
+  return '';
+}

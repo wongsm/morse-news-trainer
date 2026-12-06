@@ -140,3 +140,9 @@ th { color: var(--muted); font-weight: 600; }
 main > * { min-width: 0; }
 fieldset { min-width: 0; }
 .letter-typed .typed-wrong { color: var(--bad); background: var(--bad-bg); border-radius: 3px; font-weight: 700; }
+.live-meanings { list-style: none; margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); max-height: 9.5em; overflow-y: auto; }
+.live-meanings li { margin: 2px 0; }
+.live-meanings li:first-child { font-size: 1.05rem; }
+.live-meanings li:not(:first-child) { opacity: .7; }
+.live-meanings a, .live-meanings b { font-weight: 700; color: var(--accent); }
+.live-meanings .meaning { color: var(--text); }
